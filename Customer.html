@@ -1,0 +1,217 @@
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <title>Food Ordering</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="./style.css">
+    <!-- <script type="module" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script> -->
+     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  </head>
+  <body class="container-fluid p-0">
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg bg-danger px-3">
+      <div class="container-fluid d-flex justify-content-between align-items-center">
+        <h1 class="text-white h3 m-0">Food Panda - User</h1>
+        <button onclick="logout()" class="btn btn-outline-light btn-sm">Log Out</button>
+      </div>
+    </nav>
+
+  <!-- Food List -->
+  <div class="container py-4">
+    <div id="foodList" class="row"></div>
+
+    <h2 class="mt-5 text-center">🛒 Your Basket</h2>
+    <div id="cartList" class="row g-3 mb-3"></div>
+    <div class="d-flex justify-content-between align-items-center">
+      <h4 id="totalPrice">Total: $0</h4>
+      <button class="btn btn-danger btn-sm" onclick="clearCart()">Clear Basket</button>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="footer bg-dark text-white mt-5 py-3">
+    <div class="container d-flex justify-content-between flex-wrap">
+      <div>
+        <h5>About Us</h5>
+        <p class="small">Welcome to Food Panda User Page.</p>
+      </div>
+      <div>
+        <h5>Quick Links</h5>
+        <ul class="list-unstyled small">
+          <li>Home</li>
+          <li>Sign Up</li>
+          <li>Login</li>
+          <li>Admin</li>
+          <li>Customers</li>
+        </ul>
+      </div>
+      <div>
+        <h5>Follow Us</h5>
+        <ul class="list-unstyled small">
+          <li>Facebook</li>
+          <li>Instagram</li>
+          <li>Twitter</li>
+          <li>LinkedIn</li>
+        </ul>
+      </div>
+    </div>
+    <div class="text-center small mt-2">&copy; 2025 FoodPanda. All rights reserved.</div>
+  </footer>
+
+  <script type="module">
+    // const supabaseUrl = 'https://ckhttrbwtjjbvmimxery.supabase.co'
+    // const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNraHR0cmJ3dGpqYnZtaW14ZXJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTUzNTg0ODMsImV4cCI6MjA3MDkzNDQ4M30.oF3MOxJdHY7P5kew5guZEwZVcdwl9bF5TEzuRQmZMFk'
+    // const supabase = window.supabase.createClient(supabaseUrl, supabaseKey)
+
+
+    
+// import { createClient } from '@supabase/supabase-js'
+
+const supabaseUrl = 'https://gzhlkbdpfwluesfvykhh.supabase.co'
+const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6aGxrYmRwZndsdWVzZnZ5a2hoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTU2NzYzMTMsImV4cCI6MjA3MTI1MjMxM30.R7yAPhpVR0VbepNoe9T-XSzRygJDw1MWAI_BjUKdg2Q'
+const supabase = window.supabase.createClient(supabaseUrl, supabaseKey)
+    let userId = "user_123" // later replace with logged-in user id
+
+    // Load foods
+    async function loadFoods() {
+      let { data, error } = await supabase
+        .from("food")
+        .select("*")
+        .order("id", { ascending: false })
+
+      if (error) { console.error(error); return }
+
+      let list = document.getElementById("foodList")
+      list.innerHTML = ""
+
+      if (!data || data.length === 0) {
+        list.innerHTML = "<p>No foods available. Please ask admin to add items.</p>"
+        return
+      }
+
+      data.forEach(f => {
+        list.innerHTML += `
+          <div class="col-md-4 col-sm-6">
+            <div class="card mb-3 shadow-sm">
+              <img src="${f.image_url}" class="card-img-top" style="height:200px;object-fit:cover">
+              <div class="card-body">
+                <h5>${f.name}</h5>
+                <p>${f.description}</p>
+                <p><b>Rs: ${f.price}</b></p>
+                <button class="btn btn-success w-100" onclick="addToCart(${f.id})">Add to Basket</button>
+              </div>
+            </div>
+          </div>`
+      })
+    }
+
+    // Add to cart
+    window.addToCart = async (foodId) => {
+      let { data: existing, error: checkErr } = await supabase
+        .from("cart")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("food_id", foodId)
+        .limit(1)
+        .maybeSingle()
+
+      if (checkErr && checkErr.code !== "PGRST116") {
+        console.error(checkErr)
+        return
+      }
+
+      if (existing) {
+        await supabase.from("cart")
+          .update({ quantity: existing.quantity + 1 })
+          .eq("id", existing.id)
+      } else {
+        await supabase.from("cart")
+          .insert([{ user_id: userId, food_id: foodId, quantity: 1 }])
+      }
+
+      loadCart()
+    }
+
+    // Load cart as Bootstrap cards
+    async function loadCart() {
+      let { data, error } = await supabase
+        .from("cart")
+        .select("id, quantity, food_id")
+        .eq("user_id", userId)
+
+      if (error) { console.error(error); return }
+
+      let cartList = document.getElementById("cartList")
+      let totalPrice = 0
+      cartList.innerHTML = ""
+
+      if (!data || data.length === 0) {
+        cartList.innerHTML = "<p class='text-center'>Basket is empty</p>"
+        document.getElementById("totalPrice").innerText = "Total: $0"
+        return
+      }
+
+      for (let c of data) {
+        let { data: foodData, error: foodError } = await supabase
+          .from("food")
+          .select("name, description, price, image_url")
+          .eq("id", c.food_id)
+          .single()
+
+        if (foodError) { console.error(foodError); continue }
+
+        let subtotal = foodData.price * c.quantity
+        totalPrice += subtotal
+
+        cartList.innerHTML += `
+          <div class="col-md-6">
+            <div class="card shadow-sm">
+              <div class="row g-0 align-items-center">
+                <div class="col-4">
+                  <img src="${foodData.image_url}" class="img-fluid rounded-start" style="height:110px;object-fit:cover;">
+                </div>
+                <div class="col-8">
+                  <div class="card-body p-2">
+                    <h6 class="card-title m-0">${foodData.name}</h6>
+                    <small class="text-muted">${foodData.description}</small>
+                    <p class="m-0">Rs: ${foodData.price} × ${c.quantity} = <b>Rs: ${subtotal}</b></p>
+                  </div>
+                </div>
+                <div class="col-12 text-end pe-2 pb-2">
+                  <button class="btn btn-sm btn-danger" onclick="removeCart(${c.id})">❌ Remove</button>
+                </div>
+              </div>
+            </div>
+          </div>`
+      }
+
+      document.getElementById("totalPrice").innerText = "Total: $" + totalPrice
+    }
+
+    // Remove single item
+    window.removeCart = async (id) => {
+      await supabase.from("cart").delete().eq("id", id)
+      loadCart()
+    }
+
+    // Clear basket
+    window.clearCart = async () => {
+      if (confirm("Clear your basket?")) {
+        await supabase.from("cart").delete().eq("user_id", userId)
+        loadCart()
+      }
+    }
+
+    // Logout
+    window.logout = async () => {
+      await supabase.auth.signOut()
+      localStorage.removeItem("userId")
+      window.location.href = "login.html"
+    }
+
+    loadFoods()
+    loadCart()
+  </script>
+</body>
+</html>
